@@ -3575,6 +3575,30 @@ class Fp8MoEMethod(FusedMoEMethodBase):
             or get_moe_runner_backend().is_flashinfer_trtllm_routed()
         ) and self._owns_moe_runner:
             self._prepare_flashinfer_trtllm_activation_params(layer)
+            from sglang.srt.layers.moe.moe_runner.flashinfer_trtllm import (
+                reserve_trtllm_moe_workspace,
+            )
+
+            use_mxfp8 = getattr(self.quant_config, "use_mxfp8", False)
+            quant_mode = (
+                "mxfp8"
+                if use_mxfp8
+                else ("fp8_block_scale" if self.block_quant else "fp8_per_tensor")
+            )
+            reserve_trtllm_moe_workspace(
+                layer=layer,
+                hidden_size=layer.w2_weight.shape[1],
+                intermediate_size=layer.w2_weight.shape[2],
+                quant_mode=quant_mode,
+                use_shuffled_weight=bool(use_mxfp8),
+                weight_layout=0 if self.block_quant and not use_mxfp8 else None,
+                weight_scale_1=(
+                    layer.w13_weight_scale_inv if self.block_quant else None
+                ),
+                weight_scale_2=(
+                    layer.w2_weight_scale_inv if self.block_quant else None
+                ),
+            )
 
         if get_moe_runner_backend().is_hpc_ops():
             self._prepare_hpc_ops_weights(layer)
